@@ -52,15 +52,20 @@ function print(items: Assignment[]) {
   console.log(`\n  ${upcoming.length} assignments (next ${config.lookaheadDays} days)\n`);
 
   const groups = groupByBucket(upcoming);
-  const fmt = new Intl.DateTimeFormat("en-US", {
+  const dateFmt = new Intl.DateTimeFormat("en-US", {
+    weekday: "short", month: "short", day: "numeric", timeZone: config.timezone,
+  });
+  const timeFmt = new Intl.DateTimeFormat("en-US", {
     weekday: "short", month: "short", day: "numeric",
     hour: "numeric", minute: "2-digit", timeZone: config.timezone,
   });
+  const fmt = (a: Assignment) =>
+    !a.dueAt ? "—" : (a.allDay ? dateFmt : timeFmt).format(new Date(a.dueAt));
 
   for (const [bucket, list] of groups) {
     console.log(`  ${bucket.toUpperCase()}`);
     for (const a of list) {
-      const when = a.dueAt ? fmt.format(new Date(a.dueAt)) : "—";
+      const when = fmt(a);
       const mark = a.submitted ? "✓" : " ";
       const src = a.source.padEnd(10);
       console.log(`   ${mark} ${when.padEnd(24)} ${src} ${a.course} — ${a.title}`);

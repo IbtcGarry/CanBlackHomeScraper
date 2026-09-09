@@ -102,6 +102,7 @@ export const gradescopeConnector: Connector = {
             course: course.name || "Gradescope",
             title: r.title,
             dueAt: normaliseDate(r.due),
+            allDay: false,
             url: r.href,
             points: null,
             submitted: /submitted|graded|complete/i.test(r.status),

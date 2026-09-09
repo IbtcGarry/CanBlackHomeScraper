@@ -11,6 +11,8 @@ export interface VEvent {
   /** ISO 8601, or null if unparseable / absent. */
   start: string | null;
   end: string | null;
+  /** True when DTSTART was a date with no time (an "all day" due date). */
+  allDay: boolean;
 }
 
 export function parseIcs(text: string): VEvent[] {
@@ -63,7 +65,14 @@ function toEvent(f: Record<string, string>): VEvent {
     url: f.URL ?? null,
     start: parseDate(f.DTSTART, f.DTSTART__params),
     end: parseDate(f.DTEND, f.DTEND__params),
+    allDay: isDateOnly(f.DTSTART, f.DTSTART__params),
   };
+}
+
+function isDateOnly(value?: string, params?: string): boolean {
+  if (!value) return false;
+  if (/^\d{8}$/.test(value.trim())) return true;
+  return /VALUE=DATE(?!-TIME)/i.test(params ?? "");
 }
 
 function unescape(v: string): string {
@@ -79,7 +88,9 @@ function parseDate(value: string | undefined, params?: string): string | null {
   if (dateOnly || /VALUE=DATE(?!-TIME)/i.test(params ?? "")) {
     const m = dateOnly ?? v.match(/^(\d{4})(\d{2})(\d{2})/);
     if (!m) return null;
-    return `${m[1]}-${m[2]}-${m[3]}T00:00:00.000Z`;
+    // All-day due date -> pin to end of that day so it sorts/bucket after
+    // timed items on the same date and never lands on the day before.
+    return `${m[1]}-${m[2]}-${m[3]}T23:59:59.000Z`;
   }
 
   const m = v.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?$/);

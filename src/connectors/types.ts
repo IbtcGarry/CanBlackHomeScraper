@@ -8,6 +8,8 @@ export interface Assignment {
   title: string;
   /** ISO 8601 string, or null if the item has no due date. */
   dueAt: string | null;
+  /** True when the due date has no meaningful time-of-day (show date only). */
+  allDay: boolean;
   url: string | null;
   points: number | null;
   /** Best-effort. false when the source doesn't tell us. */

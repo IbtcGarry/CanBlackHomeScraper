@@ -19,17 +19,48 @@ export async function fetchIcsAssignments(
 
   return events
     .filter((e) => e.start)
+    .filter((e) => isActionable(source, e.uid, e.summary))
     .map<Assignment>((e, i) => ({
       id: makeId(source, e.uid ?? `feed-${i}`),
       source,
       course: extractCourse(e.summary, e.description) ?? source,
-      title: e.summary ?? "(untitled)",
+      title: cleanTitle(e.summary),
       dueAt: e.start,
+      allDay: e.allDay,
       url: e.url,
       points: null,
       submitted: false,
       raw: e,
     }));
+}
+
+/**
+ * A calendar feed mixes real graded work with things you can't "turn in":
+ * office hours, holidays, lecture-day markers. Drop those.
+ *
+ * Canvas encodes the distinction in the UID: `event-assignment-*` is a real
+ * assignment due date, `event-calendar-event-*` is just a calendar entry.
+ * For other sources we fall back to a name-based skip list.
+ */
+function isActionable(source: SourceName, uid: string | null, summary: string | null): boolean {
+  if (source === "canvas" && uid) {
+    if (/event-calendar-event-/i.test(uid)) return false;
+  }
+  const s = (summary ?? "").toLowerCase();
+  const noise = [
+    /office hour/,
+    /\bno class\b/,
+    /\bholiday\b/,
+    /\bbreak\b.*\b(week|day)\b/,
+    /lecture\s*\d+\s*$/,
+  ];
+  return !noise.some((re) => re.test(s));
+}
+
+/** Strip the trailing "[COURSE]" tag we already pulled into `course`. */
+function cleanTitle(summary: string | null): string {
+  if (!summary) return "(untitled)";
+  return summary.replace(/\s*\[[^\]]+\]\s*$/, "").trim() || summary.trim();
 }
 
 /**

@@ -62,6 +62,7 @@ async function fetchViaApi(baseUrl: string, token: string): Promise<Assignment[]
         course: course.name ?? `Course ${course.id}`,
         title: a.name,
         dueAt: a.due_at,
+        allDay: false,
         url: a.html_url ?? null,
         points: a.points_possible ?? null,
         submitted:

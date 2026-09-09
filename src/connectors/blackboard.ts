@@ -73,6 +73,7 @@ async function scrape(baseUrl: string): Promise<Assignment[]> {
           course: it.calendarName ?? "Blackboard",
           title: it.title ?? "(untitled)",
           dueAt: it.end ?? it.start ?? null,
+          allDay: false,
           url: null,
           points: null,
           submitted: false,
