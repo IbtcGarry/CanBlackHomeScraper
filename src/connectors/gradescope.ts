@@ -1,3 +1,4 @@
+import type { Page } from "playwright";
 import { config } from "../config.js";
 import { classify } from "../core/classify.js";
 import { withSession } from "../core/browser.js";
@@ -7,18 +8,20 @@ import { type Assignment, type Connector, makeId } from "./types.js";
  * Gradescope connector. Gradescope has no public API, so this scrapes the
  * logged-in site with Playwright.
  *
- * Flow:
- *   1. Sign in (email+password, or by hand once if you use school SSO).
- *   2. Read the dashboard (gradescope.com/account) for the list of courses.
- *   3. Open each course and read its assignments table.
+ * Two supported sign-in methods (set one in .env):
  *
- * ==== TO MAKE THIS REAL I need (see docs/INFO-NEEDED.md): ====
- *   - Whether you log in with email+password or "School Credentials" / Canvas.
- *   - Saved HTML of (a) your dashboard and (b) one course page, so the
- *     selectors marked TODO below can be pinned to the real markup.
+ *   A) Email + password    GRADESCOPE_EMAIL + GRADESCOPE_PASSWORD
+ *        Scripted login on gradescope.com/login. Runs headless.
  *
- * The selectors here match Gradescope's markup as of early 2026 and are a
- * starting point, not a guarantee.
+ *   B) School SSO           GRADESCOPE_SSO=true
+ *        Gradescope -> "School Credentials" -> your university's login (+ 2FA).
+ *        First run opens a real browser window so you complete it by hand; the
+ *        session is saved to .auth/gradescope.json and reused on later runs.
+ *        If the saved session ever expires, run:  npm run due -- --relogin
+ *        (or set HEADFUL=true) to get the window back.
+ *
+ * Then: read the dashboard for courses, open each course, read its table.
+ * Selectors match Gradescope's markup as of early 2026 — adjust if it drifts.
  */
 export const gradescopeConnector: Connector = {
   name: "gradescope",
@@ -30,19 +33,7 @@ export const gradescopeConnector: Connector = {
 
   async fetchAssignments() {
     return withSession("gradescope", async (page) => {
-      // --- login ---------------------------------------------------------------
-      await page.goto("https://www.gradescope.com/login");
-
-      const needsLogin = await page.locator("input[name='session[email]']").count();
-      if (needsLogin && config.gradescope.email && config.gradescope.password) {
-        await page.fill("input[name='session[email]']", config.gradescope.email);
-        await page.fill("input[name='session[password]']", config.gradescope.password);
-        await page.click("input[type='submit'][value='Log In'], button[type='submit']");
-        await page.waitForLoadState("networkidle");
-      } else if (needsLogin) {
-        // SSO: first run opens a visible window (see core/browser.ts) — sign in there.
-        await page.waitForURL("**/account", { timeout: 120_000 });
-      }
+      await login(page);
 
       // --- dashboard: collect courses ---------------------------------------------
       await page.goto("https://www.gradescope.com/account");
@@ -116,6 +107,61 @@ export const gradescopeConnector: Connector = {
     });
   },
 };
+
+const ACCOUNT_URL = "https://www.gradescope.com/account";
+const LOGIN_URL = "https://www.gradescope.com/login";
+const EMAIL_SELECTOR = "input[name='session[email]']";
+
+/** Sign in with whichever method .env configures; no-op if already signed in. */
+async function login(page: Page): Promise<void> {
+  await page.goto(ACCOUNT_URL, { waitUntil: "domcontentloaded" });
+  if (await isSignedIn(page)) return;
+
+  const g = config.gradescope;
+
+  if (g.email && g.password) {
+    await page.goto(LOGIN_URL, { waitUntil: "domcontentloaded" });
+    await page.fill(EMAIL_SELECTOR, g.email);
+    await page.fill("input[name='session[password]']", g.password);
+    await Promise.all([
+      page.waitForLoadState("networkidle"),
+      page.click("button[type='submit'], input[type='submit'][value='Log In']"),
+    ]);
+    if (!(await isSignedIn(page))) {
+      const msg = (await page.locator(".alert-error, .flash--error").first().textContent().catch(() => null))?.trim();
+      throw new Error(`email/password login failed${msg ? ` — "${msg}"` : " — check GRADESCOPE_EMAIL / GRADESCOPE_PASSWORD"}`);
+    }
+    return;
+  }
+
+  if (g.sso) {
+    // Hand the browser to the user: click "School Credentials", then they pick
+    // their university and complete SSO + 2FA. We just wait for the dashboard.
+    await page.goto(LOGIN_URL, { waitUntil: "domcontentloaded" });
+    const ssoLink = page.locator(
+      "a:has-text('School Credentials'), a:has-text('university credentials'), a:has-text('log in with your school')",
+    ).first();
+    if (await ssoLink.count()) await ssoLink.click().catch(() => {});
+    console.log(
+      "\n[gradescope] Complete your school sign-in (and 2FA) in the browser window. " +
+        "Waiting up to 5 minutes...\n",
+    );
+    await page.waitForURL("**/account**", { timeout: 300_000 });
+    if (!(await isSignedIn(page))) {
+      throw new Error("SSO sign-in did not complete");
+    }
+    return;
+  }
+
+  throw new Error(
+    "Gradescope not configured — set GRADESCOPE_EMAIL + GRADESCOPE_PASSWORD, or GRADESCOPE_SSO=true",
+  );
+}
+
+async function isSignedIn(page: Page): Promise<boolean> {
+  if (/\/(login|auth)/.test(page.url())) return false;
+  return (await page.locator(EMAIL_SELECTOR).count()) === 0;
+}
 
 /** Gradescope shows dates as ISO (in <time>) or "Nov 14 at 11:00PM". */
 function normaliseDate(v: string): string | null {

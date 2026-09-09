@@ -53,13 +53,20 @@ For **each** of Canvas and Blackboard, tell me what happens when you click "Logi
 
 ## 4. Gradescope  (**blocker** — no API, must scrape)
 
-- [ ] Do you log in to Gradescope with **email + password**, or with **"Log in with
-      School Credentials" / Canvas / Google**?
-- [ ] If email+password: they go in `.env` as `GRADESCOPE_EMAIL` / `GRADESCOPE_PASSWORD`.
-- [ ] A **saved copy of the HTML** of:
-      (a) your Gradescope dashboard (`gradescope.com/account`), and
-      (b) one course page that lists assignments.
-      Blank out anything private; I just need the table structure and CSS classes.
+Both sign-in methods are supported in code — you just pick one in `.env`:
+
+- **Email + password:** set `GRADESCOPE_EMAIL` / `GRADESCOPE_PASSWORD`. Runs headless.
+- **School SSO** ("Log in with School Credentials"): set `GRADESCOPE_SSO=true`, leave
+  email/password blank. First run opens a browser window; you sign in once (with
+  2FA), then the session is reused. `npm run due -- --relogin` reopens it if it expires.
+
+Still needed to finish the scraper:
+
+- [ ] A **saved copy of the HTML** of (a) your dashboard (`gradescope.com/account`)
+      and (b) one course page that lists assignments — so the table selectors can be
+      pinned to the real markup. Blank out anything private.
+- [ ] _Or_ just fill in one method above and run `npm run due`; paste me any error
+      and we fix the selectors from there.
 
 ## 5. Nice-to-have
 
