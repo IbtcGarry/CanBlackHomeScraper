@@ -1,0 +1,24 @@
+{
+  "name": "canblackhomescraper",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "One dashboard and calendar for assignments across Canvas, Blackboard, and Gradescope.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "due": "tsx src/cli.ts",
+    "feed": "tsx src/cli.ts --ics > calendar.ics",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "playwright": "^1.47.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "@types/node": "^22.5.0"
+  }
+}
