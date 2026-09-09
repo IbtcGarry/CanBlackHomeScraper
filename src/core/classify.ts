@@ -1,4 +1,4 @@
-import type { Assignment } from "../connectors/types.js";
+import type { Assignment } from "../connectors/types";
 
 /**
  * What kind of thing an item is, from the point of view of a student deciding

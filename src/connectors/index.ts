@@ -1,7 +1,7 @@
-import { canvasConnector } from "./canvas.js";
-import { blackboardConnector } from "./blackboard.js";
-import { gradescopeConnector } from "./gradescope.js";
-import type { Connector } from "./types.js";
+import { canvasConnector } from "./canvas";
+import { blackboardConnector } from "./blackboard";
+import { gradescopeConnector } from "./gradescope";
+import type { Connector } from "./types";
 
 export const connectors: Connector[] = [
   canvasConnector,
@@ -9,4 +9,4 @@ export const connectors: Connector[] = [
   gradescopeConnector,
 ];
 
-export * from "./types.js";
+export * from "./types";

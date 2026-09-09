@@ -1,4 +1,4 @@
-import type { Assignment } from "../connectors/types.js";
+import type { Assignment } from "../connectors/types";
 
 /** Build a single VALARM-free iCalendar feed from aggregated assignments. */
 export function buildIcs(items: Assignment[], name = "CanBlackHomeScraper"): string {

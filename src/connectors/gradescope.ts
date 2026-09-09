@@ -1,8 +1,8 @@
 import type { Page } from "playwright";
-import { config } from "../config.js";
-import { classify } from "../core/classify.js";
-import { withSession } from "../core/browser.js";
-import { type Assignment, type Connector, makeId } from "./types.js";
+import { config } from "../config";
+import { classify } from "../core/classify";
+import { withSession } from "../core/browser";
+import { type Assignment, type Connector, makeId } from "./types";
 
 /**
  * Gradescope connector. Gradescope has no public API, so this scrapes the

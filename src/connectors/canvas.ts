@@ -1,7 +1,7 @@
-import { config } from "../config.js";
-import { classify } from "../core/classify.js";
-import { fetchIcsAssignments } from "./icsFeed.js";
-import { type Assignment, type Connector, makeId } from "./types.js";
+import { config } from "../config";
+import { classify } from "../core/classify";
+import { fetchIcsAssignments } from "./icsFeed";
+import { type Assignment, type Connector, makeId } from "./types";
 
 /**
  * Canvas connector.

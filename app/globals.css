@@ -1,0 +1,288 @@
+:root {
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --border: #e3e6ea;
+  --text: #1c2024;
+  --muted: #6b7280;
+  --accent: #2563eb;
+
+  --kind-exam: #dc2626;
+  --kind-assignment: #2563eb;
+  --kind-prep: #9ca3af;
+
+  --today: #fff7ed;
+  --today-border: #fdba74;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1116;
+    --panel: #161b22;
+    --border: #2a313c;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #4c8dff;
+    --kind-prep: #6b7280;
+    --today: #1f2510;
+    --today-border: #6b5a1e;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
+    Arial, sans-serif;
+}
+
+.wrap {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 20px 16px 60px;
+}
+
+/* ---- header ---- */
+.topbar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.topbar h1 {
+  font-size: 18px;
+  margin: 0;
+}
+.sources {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sources .err {
+  color: var(--kind-exam);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---- calendar ---- */
+.cal {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.cal-head strong {
+  font-size: 15px;
+}
+.cal-head button {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.cal-head button:hover {
+  border-color: var(--accent);
+}
+.cal-head .btns {
+  display: flex;
+  gap: 6px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+.dow {
+  padding: 6px 8px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+}
+.cell {
+  min-height: 96px;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 4px 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cell:nth-child(7n) {
+  border-right: none;
+}
+.cell.dim {
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+}
+.cell.today {
+  background: var(--today);
+  box-shadow: inset 0 0 0 2px var(--today-border);
+}
+.cell .num {
+  font-size: 12px;
+  color: var(--muted);
+  text-align: right;
+}
+.cell.today .num {
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* ---- assignment chip ---- */
+.chip {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  font-size: 11.5px;
+  line-height: 1.25;
+  border-left: 3px solid var(--k, var(--kind-assignment));
+  background: color-mix(in srgb, var(--k, var(--kind-assignment)) 10%, var(--panel));
+  border-radius: 3px;
+  padding: 3px 4px;
+}
+.chip input {
+  margin: 1px 0 0;
+  cursor: pointer;
+  flex: none;
+}
+.chip .t {
+  cursor: default;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.chip a.t {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.chip a.t:hover {
+  text-decoration: underline;
+}
+.chip.done .t {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+/* ---- agenda ---- */
+.agenda {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 12px 16px;
+}
+.agenda h2 {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin: 14px 0 6px;
+}
+.agenda h2:first-child {
+  margin-top: 0;
+}
+.agenda .row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+.agenda .row:first-of-type {
+  border-top: none;
+}
+.agenda .row input {
+  margin-top: 2px;
+  cursor: pointer;
+  flex: none;
+}
+.agenda .row .body {
+  min-width: 0;
+  flex: 1;
+}
+.agenda .row .title {
+  overflow-wrap: anywhere;
+}
+.agenda .row.done .title {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.agenda .row .meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.agenda .row .meta .due.overdue {
+  color: var(--kind-exam);
+  font-weight: 600;
+}
+.tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 1px 4px;
+  border-radius: 3px;
+  color: #fff;
+  flex: none;
+}
+
+.toolbar {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 4px 0 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.toolbar label {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.empty {
+  color: var(--muted);
+  padding: 20px;
+  text-align: center;
+}
+.spin {
+  padding: 40px;
+  text-align: center;
+  color: var(--muted);
+}

@@ -1,4 +1,4 @@
-import type { Assignment } from "../connectors/types.js";
+import type { Assignment } from "../connectors/types";
 
 /** Merge assignments from every connector: de-duplicate, then sort by due date. */
 export function aggregate(lists: Assignment[][]): Assignment[] {

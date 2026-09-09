@@ -1,6 +1,6 @@
-import { parseIcs } from "../core/icalParse.js";
-import { classify } from "../core/classify.js";
-import { type Assignment, type SourceName, makeId } from "./types.js";
+import { parseIcs } from "../core/icalParse";
+import { classify } from "../core/classify";
+import { type Assignment, type SourceName, makeId } from "./types";
 
 /**
  * Generic connector body for any LMS that exposes a personal iCal feed URL.
