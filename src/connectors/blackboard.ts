@@ -1,4 +1,5 @@
 import { config } from "../config.js";
+import { classify } from "../core/classify.js";
 import { fetchIcsAssignments } from "./icsFeed.js";
 import { withSession } from "../core/browser.js";
 import { type Assignment, type Connector, makeId } from "./types.js";
@@ -72,6 +73,7 @@ async function scrape(baseUrl: string): Promise<Assignment[]> {
           source: "blackboard",
           course: it.calendarName ?? "Blackboard",
           title: it.title ?? "(untitled)",
+          kind: classify(it.title),
           dueAt: it.end ?? it.start ?? null,
           allDay: false,
           url: null,

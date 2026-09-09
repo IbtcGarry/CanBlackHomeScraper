@@ -1,10 +1,15 @@
 import { config } from "./config.js";
 import { connectors } from "./connectors/index.js";
-import { aggregate, groupByBucket } from "./core/aggregate.js";
+import { aggregate } from "./core/aggregate.js";
+import { KIND_LABEL } from "./core/classify.js";
 import { buildIcs } from "./core/ics.js";
-import type { Assignment } from "./connectors/types.js";
+import type { Assignment, AssignmentKind } from "./connectors/types.js";
 
 const wantsIcs = process.argv.includes("--ics");
+const showPrep = config.showPrep || process.argv.includes("--all");
+
+/** MUST STUDY first, then things to hand in, then reading. */
+const KIND_ORDER: AssignmentKind[] = ["exam", "assignment", "prep"];
 
 async function main() {
   const configured = connectors.filter((c) => c.isConfigured());
@@ -44,14 +49,11 @@ async function main() {
 }
 
 function print(items: Assignment[]) {
-  const upcoming = items.filter((a) => {
-    if (!a.dueAt) return true;
-    return new Date(a.dueAt).getTime() >= Date.now() - 14 * 864e5;
-  });
+  const now = Date.now();
+  const recent = items.filter(
+    (a) => !a.dueAt || new Date(a.dueAt).getTime() >= now - 10 * 864e5,
+  );
 
-  console.log(`\n  ${upcoming.length} assignments (next ${config.lookaheadDays} days)\n`);
-
-  const groups = groupByBucket(upcoming);
   const dateFmt = new Intl.DateTimeFormat("en-US", {
     weekday: "short", month: "short", day: "numeric", timeZone: config.timezone,
   });
@@ -59,18 +61,46 @@ function print(items: Assignment[]) {
     weekday: "short", month: "short", day: "numeric",
     hour: "numeric", minute: "2-digit", timeZone: config.timezone,
   });
-  const fmt = (a: Assignment) =>
-    !a.dueAt ? "—" : (a.allDay ? dateFmt : timeFmt).format(new Date(a.dueAt));
+  const when = (a: Assignment) =>
+    !a.dueAt ? "no due date" : (a.allDay ? dateFmt : timeFmt).format(new Date(a.dueAt));
 
-  for (const [bucket, list] of groups) {
-    console.log(`  ${bucket.toUpperCase()}`);
+  const rel = (a: Assignment) => {
+    if (!a.dueAt) return "";
+    const d = Math.round((new Date(a.dueAt).getTime() - now) / 864e5);
+    if (d < 0) return `overdue ${-d}d`;
+    if (d === 0) return "TODAY";
+    if (d === 1) return "tomorrow";
+    return `in ${d}d`;
+  };
+
+  console.log(`\n  WHAT'S DUE — next ${config.lookaheadDays} days\n`);
+
+  for (const kind of KIND_ORDER) {
+    if (kind === "prep" && !showPrep) continue;
+
+    const list = recent
+      .filter((a) => a.kind === kind)
+      .sort((x, y) => (x.dueAt ?? "9999").localeCompare(y.dueAt ?? "9999"));
+
+    console.log(`  ${KIND_LABEL[kind]}  (${list.length})`);
+    if (list.length === 0) {
+      console.log("     —\n");
+      continue;
+    }
     for (const a of list) {
-      const when = fmt(a);
-      const mark = a.submitted ? "✓" : " ";
-      const src = a.source.padEnd(10);
-      console.log(`   ${mark} ${when.padEnd(24)} ${src} ${a.course} — ${a.title}`);
+      const mark = a.submitted ? "[done]" : "[ ]   ";
+      console.log(
+        `   ${mark} ${when(a).padEnd(22)} ${rel(a).padEnd(12)} ${a.course}  —  ${a.title}`,
+      );
     }
     console.log("");
+  }
+
+  if (!showPrep) {
+    const prep = recent.filter((a) => a.kind === "prep").length;
+    if (prep) {
+      console.log(`  (+ ${prep} prep / reading items hidden — run \`npm run due -- --all\` to show)\n`);
+    }
   }
 }
 

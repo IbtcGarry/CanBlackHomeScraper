@@ -1,4 +1,5 @@
 import { config } from "../config.js";
+import { classify } from "../core/classify.js";
 import { withSession } from "../core/browser.js";
 import { type Assignment, type Connector, makeId } from "./types.js";
 
@@ -101,6 +102,7 @@ export const gradescopeConnector: Connector = {
             source: "gradescope",
             course: course.name || "Gradescope",
             title: r.title,
+            kind: classify(r.title),
             dueAt: normaliseDate(r.due),
             allDay: false,
             url: r.href,

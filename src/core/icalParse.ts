@@ -79,7 +79,14 @@ function unescape(v: string): string {
   return v.replace(/\\n/gi, "\n").replace(/\\,/g, ",").replace(/\\;/g, ";").replace(/\\\\/g, "\\");
 }
 
-/** Handles: 20260115T133000Z, 20260115T133000, 20260115 (date-only). */
+/**
+ * Handles the DTSTART/DTEND forms LMS feeds actually emit:
+ *   20260115T133000Z                       UTC
+ *   DTSTART;TZID=America/Chicago:...T133000 wall-clock time in a named zone
+ *   20260115T133000                        floating (no zone) — treated as UTC
+ *   20260115  /  ;VALUE=DATE                date-only (all-day)
+ * Always returns a UTC ISO string.
+ */
 function parseDate(value: string | undefined, params?: string): string | null {
   if (!value) return null;
   const v = value.trim();
@@ -88,15 +95,52 @@ function parseDate(value: string | undefined, params?: string): string | null {
   if (dateOnly || /VALUE=DATE(?!-TIME)/i.test(params ?? "")) {
     const m = dateOnly ?? v.match(/^(\d{4})(\d{2})(\d{2})/);
     if (!m) return null;
-    // All-day due date -> pin to end of that day so it sorts/bucket after
+    // All-day due date -> pin to end of that day so it sorts/buckets after
     // timed items on the same date and never lands on the day before.
     return `${m[1]}-${m[2]}-${m[3]}T23:59:59.000Z`;
   }
 
   const m = v.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?$/);
   if (!m) return null;
-  const [, y, mo, d, h, mi, s, z] = m;
-  const iso = `${y}-${mo}-${d}T${h}:${mi}:${s}${z ? "Z" : ""}`;
-  const parsed = new Date(iso);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  const y = m[1]!, mo = m[2]!, d = m[3]!, h = m[4]!, mi = m[5]!, s = m[6]!;
+  const z = m[7];
+  const n = (x: string) => Number(x);
+
+  if (z) {
+    return new Date(`${y}-${mo}-${d}T${h}:${mi}:${s}Z`).toISOString();
+  }
+  const tzid = (params ?? "").match(/TZID=([^;:]+)/i)?.[1];
+  if (tzid) {
+    const utc = wallClockToUtc(n(y), n(mo), n(d), n(h), n(mi), n(s), tzid.trim());
+    if (utc) return utc.toISOString();
+  }
+  // Floating time, no usable zone: treat the wall clock as UTC for determinism.
+  return new Date(`${y}-${mo}-${d}T${h}:${mi}:${s}Z`).toISOString();
+}
+
+/**
+ * Convert a wall-clock time in an IANA zone to a UTC Date, DST included.
+ * Formats a guess-instant in the target zone, measures the gap, corrects.
+ */
+function wallClockToUtc(
+  y: number, mo: number, d: number, h: number, mi: number, s: number, timeZone: string,
+): Date | null {
+  try {
+    const naive = Date.UTC(y, mo - 1, d, h, mi, s);
+    const fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone, hourCycle: "h23",
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+    });
+    const p = Object.fromEntries(
+      fmt.formatToParts(new Date(naive)).map((x) => [x.type, x.value]),
+    ) as Record<string, string>;
+    const seen = Date.UTC(
+      Number(p.year), Number(p.month) - 1, Number(p.day),
+      Number(p.hour), Number(p.minute), Number(p.second),
+    );
+    return new Date(naive - (seen - naive));
+  } catch {
+    return null; // unknown TZID
+  }
 }

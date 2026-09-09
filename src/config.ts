@@ -8,6 +8,7 @@ function str(key: string): string | undefined {
 export const config = {
   timezone: str("TIMEZONE") ?? "UTC",
   lookaheadDays: Number(str("LOOKAHEAD_DAYS") ?? "21"),
+  showPrep: str("SHOW_PREP") === "true",
 
   canvas: {
     baseUrl: str("CANVAS_BASE_URL"),

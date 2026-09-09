@@ -1,4 +1,5 @@
 import { config } from "../config.js";
+import { classify } from "../core/classify.js";
 import { fetchIcsAssignments } from "./icsFeed.js";
 import { type Assignment, type Connector, makeId } from "./types.js";
 
@@ -61,6 +62,7 @@ async function fetchViaApi(baseUrl: string, token: string): Promise<Assignment[]
         source: "canvas",
         course: course.name ?? `Course ${course.id}`,
         title: a.name,
+        kind: classify(a.name),
         dueAt: a.due_at,
         allDay: false,
         url: a.html_url ?? null,

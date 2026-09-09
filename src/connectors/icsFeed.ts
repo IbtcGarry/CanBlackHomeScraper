@@ -1,4 +1,5 @@
 import { parseIcs } from "../core/icalParse.js";
+import { classify } from "../core/classify.js";
 import { type Assignment, type SourceName, makeId } from "./types.js";
 
 /**
@@ -20,47 +21,73 @@ export async function fetchIcsAssignments(
   return events
     .filter((e) => e.start)
     .filter((e) => isActionable(source, e.uid, e.summary))
-    .map<Assignment>((e, i) => ({
-      id: makeId(source, e.uid ?? `feed-${i}`),
-      source,
-      course: extractCourse(e.summary, e.description) ?? source,
-      title: cleanTitle(e.summary),
-      dueAt: e.start,
-      allDay: e.allDay,
-      url: e.url,
-      points: null,
-      submitted: false,
-      raw: e,
-    }));
+    .map<Assignment>((e, i) => {
+      const title = cleanTitle(e.summary);
+      return {
+        id: makeId(source, e.uid ?? `feed-${i}`),
+        source,
+        course:
+          extractCourse(e.summary, e.description) ??
+          source.charAt(0).toUpperCase() + source.slice(1),
+        title,
+        kind: classify(title),
+        dueAt: e.start,
+        allDay: e.allDay,
+        url: e.url,
+        points: null,
+        submitted: false,
+        raw: e,
+      };
+    });
 }
 
 /**
  * A calendar feed mixes real graded work with things you can't "turn in":
- * office hours, holidays, lecture-day markers. Drop those.
+ * office hours, holidays, lectures, labs. Drop those.
  *
- * Canvas encodes the distinction in the UID: `event-assignment-*` is a real
- * assignment due date, `event-calendar-event-*` is just a calendar entry.
- * For other sources we fall back to a name-based skip list.
+ * Both LMSes encode the distinction in the UID:
+ *   Canvas      event-assignment-*         real due date  (keep)
+ *               event-calendar-event-*     plain calendar entry  (drop)
+ *   Blackboard  *gradebook*GradableItem*   graded column  (keep)
+ *               *calendar.CalendarEntry*   plain calendar entry  (drop)
+ * When the UID doesn't match either, fall back to a name-based skip list.
  */
 function isActionable(source: SourceName, uid: string | null, summary: string | null): boolean {
-  if (source === "canvas" && uid) {
-    if (/event-calendar-event-/i.test(uid)) return false;
+  if (uid) {
+    if (source === "canvas") {
+      if (/event-assignment-/i.test(uid)) return true;
+      if (/event-calendar-event-/i.test(uid)) return false;
+    }
+    if (source === "blackboard") {
+      if (/GradableItem/i.test(uid)) return true;
+      if (/CalendarEntry/i.test(uid)) return false;
+    }
   }
   const s = (summary ?? "").toLowerCase();
   const noise = [
     /office hour/,
+    /\boh\b.*-/, // "OH - Prof Koehler"
     /\bno class\b/,
     /\bholiday\b/,
     /\bbreak\b.*\b(week|day)\b/,
-    /lecture\s*\d+\s*$/,
+    /^lecture\b/,
+    /^lab(s)?\b/,
+    /lecture\s*\d*\s*$/,
   ];
   return !noise.some((re) => re.test(s));
 }
 
-/** Strip the trailing "[COURSE]" tag we already pulled into `course`. */
+/**
+ * Tidy the raw SUMMARY: drop the trailing "[COURSE]" tag (already pulled into
+ * `course`) and a redundant "- due 9/9" suffix (the date is shown separately).
+ */
 function cleanTitle(summary: string | null): string {
   if (!summary) return "(untitled)";
-  return summary.replace(/\s*\[[^\]]+\]\s*$/, "").trim() || summary.trim();
+  const cleaned = summary
+    .replace(/\s*\[[^\]]+\]\s*$/, "")
+    .replace(/\s*[-–—]\s*due\s+\d{1,2}\/\d{1,2}(\/\d{2,4})?\s*(\([^)]*\))?\s*$/i, "")
+    .trim();
+  return cleaned || summary.trim();
 }
 
 /**
@@ -74,6 +101,9 @@ function extractCourse(summary: string | null, description: string | null): stri
   if (bracket) return bracket[1]!.trim();
   const prefix = s.match(/^([A-Z]{2,}[\s-]?\d{2,}[A-Z]?)\s*[:-]/);
   if (prefix) return prefix[1]!.trim();
+  // Blackboard style: "Final Exam - CS 261", "Reading Quiz (L1, 2) - MATH 180"
+  const suffix = s.match(/[-–—]\s*([A-Z]{2,4}\s?\d{2,3}[A-Z]?)\s*$/);
+  if (suffix) return suffix[1]!.trim().replace(/\s+/, " ");
   const fromDesc = (description ?? "").match(/Course:\s*(.+)/i);
   if (fromDesc) return fromDesc[1]!.trim();
   return null;

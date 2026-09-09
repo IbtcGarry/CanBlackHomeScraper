@@ -1,11 +1,15 @@
 export type SourceName = "canvas" | "gradescope" | "blackboard";
 
+/** exam = study for it; assignment = hand it in; prep = reading / lecture / module. */
+export type AssignmentKind = "exam" | "assignment" | "prep";
+
 export interface Assignment {
   /** Stable, source-prefixed id, e.g. "canvas:12345". */
   id: string;
   source: SourceName;
   course: string;
   title: string;
+  kind: AssignmentKind;
   /** ISO 8601 string, or null if the item has no due date. */
   dueAt: string | null;
   /** True when the due date has no meaningful time-of-day (show date only). */
