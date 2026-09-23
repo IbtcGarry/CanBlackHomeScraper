@@ -4,12 +4,21 @@ import { dirname } from "node:path";
 
 /**
  * Runs `fn` with a logged-in Playwright page, reusing a saved browser session
- * per source so you only sign in (and clear 2FA) once.
+ * so you only sign in (and clear 2FA) once.
  *
- *   .auth/<source>.json   <- storage state, git-ignored
+ *   .auth/<sessionKey ?? source>.json   <- storage state, git-ignored
+ *
+ * `sessionKey` lets multiple connectors SHARE one saved session — e.g. Canvas,
+ * Blackboard, and Gradescope all pass sessionKey "uic-sso" when they're all
+ * configured for the same school SSO. Signing into one of them (see
+ * `npm run login`) leaves a valid Microsoft/Shibboleth session cookie in that
+ * shared storage state, so the other two's SSO redirects complete silently —
+ * no extra visible sign-ins. Omit it and each connector gets its own isolated
+ * session under its own name, which is what you want for direct
+ * username/password logins (they're unrelated accounts, nothing to share).
  *
  * The browser window is VISIBLE when you might need to interact:
- *   - first run for this source (no saved session), or
+ *   - first run for this session (no saved session yet), or
  *   - `--relogin` on the command line, or
  *   - HEADFUL=true in the environment.
  * Otherwise it runs headless and silent. A `--relogin` also wipes the saved
@@ -18,8 +27,9 @@ import { dirname } from "node:path";
 export async function withSession<T>(
   source: string,
   fn: (page: Page) => Promise<T>,
+  opts: { sessionKey?: string } = {},
 ): Promise<T> {
-  const statePath = `.auth/${source}.json`;
+  const statePath = `.auth/${opts.sessionKey ?? source}.json`;
 
   const relogin = process.argv.includes("--relogin");
   if (relogin) rmSync(statePath, { force: true });
@@ -28,7 +38,7 @@ export async function withSession<T>(
   const headful = relogin || !haveSession || process.env.HEADFUL === "true";
   mkdirSync(dirname(statePath), { recursive: true });
 
-  const browser = await chromium.launch({ headless: !headful });
+  const browser = await chromium.launch({ headless: !headful, channel: "chrome" });
   const context: BrowserContext = await browser.newContext(
     haveSession ? { storageState: statePath } : {},
   );

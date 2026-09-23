@@ -13,7 +13,8 @@
     "start": "next start",
     "due": "tsx src/cli.ts",
     "feed": "tsx src/cli.ts --ics > calendar.ics",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "login": "tsx src/login.ts"
   },
   "dependencies": {
     "dotenv": "^16.4.5",

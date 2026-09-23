@@ -32,6 +32,10 @@ export const gradescopeConnector: Connector = {
   },
 
   async fetchAssignments() {
+    // Shared with Canvas/Blackboard when they're also SSO-configured — see
+    // src/core/browser.ts and `npm run login`. Email/password login is a
+    // Gradescope-only account, so it keeps its own isolated session instead.
+    const sessionKey = config.gradescope.sso ? "uic-sso" : "gradescope";
     return withSession("gradescope", async (page) => {
       await login(page);
 
@@ -104,7 +108,7 @@ export const gradescopeConnector: Connector = {
         }
       }
       return out;
-    });
+    }, { sessionKey });
   },
 };
 
