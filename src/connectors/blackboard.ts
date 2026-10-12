@@ -1,7 +1,7 @@
 import { config } from "../config";
 import { classify } from "../core/classify";
 import { fetchIcsAssignments } from "./icsFeed";
-import { withSession } from "../core/browser";
+import { waitForManualSignIn, withSession } from "../core/browser";
 import { type Assignment, type Connector, makeId } from "./types";
 
 /**
@@ -26,7 +26,14 @@ export const blackboardConnector: Connector = {
 
   async fetchAssignments() {
     const b = config.blackboard;
-    if (b.baseUrl && (b.sso || (b.username && b.password))) return scrape(b.baseUrl);
+    if (b.baseUrl && (b.sso || (b.username && b.password))) {
+      try {
+        return await scrape(b.baseUrl);
+      } catch (err) {
+        if (!b.icsUrl) throw err;
+        console.warn(`[blackboard] ${(err as Error).message} — using the calendar feed instead`);
+      }
+    }
     if (b.icsUrl) return fetchIcsAssignments("blackboard", b.icsUrl);
     return [];
   },
@@ -40,10 +47,15 @@ async function scrape(baseUrl: string): Promise<Assignment[]> {
       // --- login -------------------------------------------------------------
       await page.goto(new URL("/", baseUrl).href);
 
-      if (await page.locator("#user_id").count()) {
+      // UIC's login page keeps a local form (#user_id) in the markup but
+      // hidden behind SSO; only type into it when it's actually showing and
+      // there's a local password to use, or it waits out a 30s timeout.
+      const b = config.blackboard;
+      const localForm = page.locator("#user_id");
+      if (b.username && b.password && (await localForm.isVisible().catch(() => false))) {
         // Original-style local login form. TODO: confirm selectors from saved HTML.
-        await page.fill("#user_id", config.blackboard.username!);
-        await page.fill("#password", config.blackboard.password!);
+        await page.fill("#user_id", b.username);
+        await page.fill("#password", b.password);
         await page.click("#entry-login, input[type=submit]");
         await page.waitForLoadState("networkidle");
       } else {
@@ -56,13 +68,14 @@ async function scrape(baseUrl: string): Promise<Assignment[]> {
               "a:has-text('Institution'), a[href*='saml'], a[href*='shibboleth']",
           )
           .first();
-        if (await ssoLink.count()) await ssoLink.click().catch(() => {});
+        // Only when it's showing: a click on a hidden link waits out a 30s timeout.
+        if (await ssoLink.isVisible().catch(() => false)) {
+          await ssoLink.click({ timeout: 5_000 }).catch(() => {});
+        }
 
-        console.log(
-          "\n[blackboard] Complete your school sign-in (and 2FA) in the browser window. " +
-            "Waiting up to 5 minutes...\n",
+        await waitForManualSignIn(page, "blackboard", (timeout) =>
+          page.waitForURL((u) => u.href.includes(baseUrl), { timeout }),
         );
-        await page.waitForURL((u) => u.href.includes(baseUrl), { timeout: 300_000 });
       }
 
       // --- read due dates --------------------------------------------------------

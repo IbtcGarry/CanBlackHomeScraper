@@ -17,3 +17,5 @@ samples/
 .DS_Store
 
 .dev.log
+.vercel
+.env*

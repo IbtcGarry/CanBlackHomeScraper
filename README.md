@@ -34,6 +34,14 @@ cp .env.example .env                  # then fill it in — see docs/INFO-NEEDED
 npm run dev        # http://localhost:3000
 ```
 
+The app opens on a **Connections screen** until your sources are connected.
+Each school sign-in source has its own **Connect** button: it opens a Chrome
+window on this computer for that site (NetID + 2FA; pick your school on
+Gradescope), and the row shows **✓ Connected** when it's done. The **×** next to
+it disconnects that source and stops syncing it. Reopen the screen from the
+calendar's "connections" link. `npm run login [canvas|blackboard|gradescope]`
+does the same from the terminal.
+
 **CLI** (terminal list):
 
 ```bash

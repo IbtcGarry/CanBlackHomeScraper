@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
+import { asVisitor } from "@/lib/visitor";
 import { setCompletion } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
 /** POST { id: string, done: boolean } — tick / untick one assignment. */
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   let body: unknown;
   try {
     body = await req.json();
@@ -19,4 +20,8 @@ export async function POST(req: Request) {
 
   const state = await setCompletion(id, Boolean(done));
   return NextResponse.json({ ok: true, done: Boolean(state[id]) });
+}
+
+export function POST(req: Request) {
+  return asVisitor(req, () => handlePOST(req));
 }

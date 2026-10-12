@@ -2,7 +2,7 @@ import type { Page } from "playwright";
 import { config } from "../config";
 import { classify } from "../core/classify";
 import { fetchIcsAssignments } from "./icsFeed";
-import { withSession } from "../core/browser";
+import { waitForManualSignIn, withSession } from "../core/browser";
 import { type Assignment, type Connector, makeId } from "./types";
 
 /**
@@ -39,7 +39,14 @@ export const canvasConnector: Connector = {
     const c = config.canvas;
     if (c.baseUrl && c.token) return fetchViaApi(c.baseUrl, c.token);
     if (c.baseUrl && (c.sso || (c.username && c.password))) {
-      return scrapeViaBrowser(c.baseUrl);
+      try {
+        return await scrapeViaBrowser(c.baseUrl);
+      } catch (err) {
+        // Still show due dates (without points/submission state) from the
+        // calendar feed rather than nothing.
+        if (!c.icsUrl) throw err;
+        console.warn(`[canvas] ${(err as Error).message} — using the calendar feed instead`);
+      }
     }
     if (c.icsUrl) return fetchIcsAssignments("canvas", c.icsUrl);
     return [];
@@ -230,13 +237,9 @@ async function login(page: Page, baseUrl: string): Promise<void> {
   // withSession() opens a VISIBLE browser the first time (no saved session yet),
   // so sign in there by hand — including 2FA — then leave it; the session is
   // saved for next time.
-  console.log(
-    "\n[canvas] Complete your school sign-in (and 2FA) in the browser window. " +
-      "Waiting up to 5 minutes...\n",
+  await waitForManualSignIn(page, "canvas", (timeout) =>
+    page.waitForURL((u) => u.origin === origin && !/\/login/.test(u.pathname), { timeout }),
   );
-  await page.waitForURL((u) => u.origin === origin && !/\/login/.test(u.pathname), {
-    timeout: 300_000,
-  });
   if (!isSignedIn(page, origin)) {
     throw new Error("Canvas sign-in did not complete");
   }

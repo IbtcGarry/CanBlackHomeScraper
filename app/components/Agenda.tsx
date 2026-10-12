@@ -49,7 +49,8 @@ export default function Agenda({ assignments, tz, onToggle }: Props) {
                         href={a.url}
                         target="_blank"
                         rel="noreferrer"
-                        style={{ color: "inherit" }}
+                        className="open-link"
+                        title={`Open on ${a.source === "gradescope" ? "Gradescope" : a.source === "canvas" ? "Canvas" : "Blackboard"}`}
                       >
                         {a.title}
                       </a>

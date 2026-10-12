@@ -1,14 +1,12 @@
-import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { dirname } from "node:path";
+import { kvGet, kvSet } from "@/src/core/kv";
 
 /**
  * Per-assignment completion state — "the student ticked this off".
  *
- * Single-user, file-backed: `.data/completion.json`, keyed by the assignment's
- * stable id (e.g. "canvas:event-assignment-409662"). When this grows into a
- * multi-user hosted app, swap this module for a real database (see docs/SECURITY.md).
+ * Single-user, keyed by the assignment's stable id (e.g.
+ * "canvas:event-assignment-409662"). Stored under "completion" in
+ * src/core/kv.ts: `.data/completion.json` locally, Supabase when hosted.
  */
-const FILE = ".data/completion.json";
 
 export interface DoneRecord {
   done: true;
@@ -18,8 +16,7 @@ export type Completion = Record<string, DoneRecord>;
 
 export async function readCompletion(): Promise<Completion> {
   try {
-    const raw = await readFile(FILE, "utf8");
-    const parsed = JSON.parse(raw) as unknown;
+    const parsed = await kvGet<unknown>("completion");
     return isCompletion(parsed) ? parsed : {};
   } catch {
     return {};
@@ -31,8 +28,7 @@ export async function setCompletion(id: string, done: boolean): Promise<Completi
   if (done) state[id] = { done: true, at: new Date().toISOString() };
   else delete state[id];
 
-  await mkdir(dirname(FILE), { recursive: true });
-  await writeFile(FILE, JSON.stringify(state, null, 2), "utf8");
+  await kvSet("completion", state);
   return state;
 }
 

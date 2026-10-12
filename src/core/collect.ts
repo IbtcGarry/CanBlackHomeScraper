@@ -1,6 +1,8 @@
 import { config } from "../config";
 import { connectors } from "../connectors/index";
 import { aggregate } from "./aggregate";
+import { disconnectedSources } from "./session";
+import { applyStoredCredentials } from "./credentials";
 import type { Assignment } from "../connectors/types";
 
 export interface SourceReport {
@@ -8,6 +10,11 @@ export interface SourceReport {
   count: number;
   error?: string;
 }
+
+/** Progress while collecting: which sources are running, then each as it finishes. */
+export type CollectProgress =
+  | { type: "start"; sources: string[] }
+  | { type: "source"; report: SourceReport };
 
 export interface CollectResult {
   assignments: Assignment[];
@@ -20,18 +27,29 @@ export interface CollectResult {
  * window. A failing connector is reported but doesn't sink the others.
  * Shared by the CLI (`src/cli.ts`) and the web API (`app/api/assignments`).
  */
-export async function collectAssignments(): Promise<CollectResult> {
-  const configured = connectors.filter((c) => c.isConfigured());
+export async function collectAssignments(
+  onProgress?: (event: CollectProgress) => void,
+): Promise<CollectResult> {
+  // Credentials saved through the Connections screen override .env.
+  await applyStoredCredentials();
+  // Skips sources switched off with "Disconnect" on the Connections screen.
+  const off = await disconnectedSources();
+  const configured = connectors.filter((c) => c.isConfigured() && !off.includes(c.name));
   const sources: SourceReport[] = [];
+  onProgress?.({ type: "start", sources: configured.map((c) => c.name) });
+  const report = (r: SourceReport) => {
+    sources.push(r);
+    onProgress?.({ type: "source", report: r });
+  };
 
   const lists = await Promise.all(
     configured.map(async (c) => {
       try {
         const items = await c.fetchAssignments();
-        sources.push({ name: c.name, count: items.length });
+        report({ name: c.name, count: items.length });
         return items;
       } catch (err) {
-        sources.push({ name: c.name, count: 0, error: (err as Error).message });
+        report({ name: c.name, count: 0, error: (err as Error).message });
         return [] as Assignment[];
       }
     }),

@@ -1,0 +1,12 @@
+# Never upload local secrets or state to Vercel.
+.env
+.env.*
+!.env.example
+.auth/
+.data/
+samples/
+calendar.ics
+*.log
+.dev.log
+node_modules/
+.next/

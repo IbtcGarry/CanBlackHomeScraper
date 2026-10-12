@@ -1,74 +1,38 @@
-import { config } from "./config";
-import { withSession } from "./core/browser";
+import { connect, ssoSources } from "./core/session";
+import type { SourceName } from "./connectors/types";
 
 /**
- * One-time (or after `--relogin`) interactive sign-in for the SHARED "uic-sso"
- * session — see src/core/browser.ts. Canvas, Blackboard, and Gradescope all
- * read the same saved session when their SSO flag is on, so signing in once
- * here (via whichever of those sites you point it at) is enough for `npm run
- * due` to pull from all three without prompting again.
+ * Interactive sign-in for the SHARED "uic-sso" session — see
+ * src/core/browser.ts and src/core/session.ts. Connects each source that has
+ * its SSO flag on, one after another, in a real browser window. The web
+ * app's Connections screen does the same, one source at a time.
  *
- * Run:  npm run login          (opens a real browser window to sign in)
- *       npm run login -- --relogin   (forces a fresh sign-in / clears 2FA)
+ * Run:  npm run login                 (every SSO source)
+ *       npm run login -- gradescope   (just one)
  */
 async function main() {
-  const entry =
-    (config.canvas.sso && config.canvas.baseUrl) ||
-    (config.blackboard.sso && config.blackboard.baseUrl) ||
-    null;
+  const all = ssoSources();
+  const asked = process.argv.slice(2).filter((a) => !a.startsWith("-")) as SourceName[];
+  const names = asked.length ? asked.filter((n) => all.includes(n)) : all;
 
-  if (!entry) {
+  if (names.length === 0) {
     console.error(
-      "No SSO-configured source with a base URL found. Set CANVAS_SSO=true " +
-        "(with CANVAS_BASE_URL) or BLACKBOARD_SSO=true (with BLACKBOARD_BASE_URL) " +
-        "in .env first — see .env.example.",
+      asked.length
+        ? `None of ${asked.join(", ")} use school sign-in. SSO sources: ${all.join(", ") || "none"}.`
+        : "No source uses school sign-in. Set CANVAS_SSO, BLACKBOARD_SSO or GRADESCOPE_SSO=true in .env — see .env.example.",
     );
     process.exit(1);
   }
 
-  console.log(`Signing in via ${entry} ...`);
-  console.log("This one sign-in is shared by every source with its SSO flag set.\n");
-
-  const origin = new URL(entry).origin;
-
-  await withSession(
-    "uic-sso",
-    async (page) => {
-      await page.goto(new URL("/login", entry!).href, { waitUntil: "domcontentloaded" }).catch(() => {});
-
-      if (isSignedIn(page, origin)) {
-        console.log("Already signed in.");
-        return;
-      }
-
-      const ssoLink = page
-        .locator(
-          "a:has-text('NetID'), a:has-text('Single Sign'), a:has-text('Log in with'), " +
-            "a:has-text('Institution'), a[href*='saml'], a[href*='shibboleth']",
-        )
-        .first();
-      if (await ssoLink.count()) await ssoLink.click().catch(() => {});
-
-      console.log(
-        "Complete your school sign-in (and 2FA) in the browser window. Waiting up to 5 minutes...",
-      );
-      await page.waitForURL((u) => u.origin === origin && !/\/login/.test(u.pathname), {
-        timeout: 300_000,
-      });
-    },
-    { sessionKey: "uic-sso" },
-  );
-
-  console.log("\nSigned in — session saved to .auth/uic-sso.json");
-  console.log("Run `npm run due`: any source with its SSO flag set should now work without prompting.");
-}
-
-function isSignedIn(page: import("playwright").Page, origin: string): boolean {
-  const u = new URL(page.url());
-  return u.origin === origin && !/\/login/.test(u.pathname);
+  for (const name of names) {
+    console.log(`\n[${name}] Complete the sign-in (and 2FA) in the browser window. Waiting up to 5 minutes...`);
+    await connect(name);
+    console.log(`[${name}] Connected.`);
+  }
+  console.log("\nSession saved to .auth/uic-sso.json — `npm run due` will now use it.");
 }
 
 main().catch((err) => {
-  console.error(err);
+  console.error((err as Error).message ?? err);
   process.exit(1);
 });

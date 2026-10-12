@@ -33,7 +33,7 @@ export async function fetchIcsAssignments(
         kind: classify(title),
         dueAt: e.start,
         allDay: e.allDay,
-        url: e.url,
+        url: directLink(e.url),
         points: null,
         submitted: false,
         raw: e,
@@ -107,4 +107,23 @@ function extractCourse(summary: string | null, description: string | null): stri
   const fromDesc = (description ?? "").match(/Course:\s*(.+)/i);
   if (fromDesc) return fromDesc[1]!.trim();
   return null;
+}
+
+/**
+ * Canvas feed items link to the calendar page, with the assignment tucked
+ * into the URL ("…/calendar?include_contexts=course_123…#assignment_456").
+ * Turn that into the assignment's own page, …/courses/123/assignments/456,
+ * so clicking it opens the actual assignment. Other links pass through.
+ */
+export function directLink(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    const assignment = u.hash.match(/^#assignment_(\d+)$/)?.[1];
+    const course = u.searchParams.get("include_contexts")?.match(/course_(\d+)/)?.[1];
+    if (assignment && course) return `${u.origin}/courses/${course}/assignments/${assignment}`;
+    return url;
+  } catch {
+    return url;
+  }
 }

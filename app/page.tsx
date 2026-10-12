@@ -1,9 +1,9 @@
-import CalendarApp from "./components/CalendarApp";
+import SessionGate from "./components/SessionGate";
 
 export default function Page() {
   return (
     <main className="wrap">
-      <CalendarApp />
+      <SessionGate />
     </main>
   );
 }

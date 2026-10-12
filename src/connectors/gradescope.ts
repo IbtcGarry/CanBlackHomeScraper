@@ -1,7 +1,8 @@
 import type { Page } from "playwright";
 import { config } from "../config";
 import { classify } from "../core/classify";
-import { withSession } from "../core/browser";
+import { waitForManualSignIn, withSession } from "../core/browser";
+import { fetchGradescopeHttp, parseCourses } from "./gradescopeHttp";
 import { type Assignment, type Connector, makeId } from "./types";
 
 /**
@@ -10,8 +11,9 @@ import { type Assignment, type Connector, makeId } from "./types";
  *
  * Two supported sign-in methods (set one in .env):
  *
- *   A) Email + password    GRADESCOPE_EMAIL + GRADESCOPE_PASSWORD
- *        Scripted login on gradescope.com/login. Runs headless.
+ *   A) Email + password    GRADESCOPE_EMAIL + GRADESCOPE_PASSWORD (or the
+ *        Connections screen's form). Plain HTTP, no browser — see
+ *        ./gradescopeHttp.ts — so it also works when hosted on Vercel.
  *
  *   B) School SSO           GRADESCOPE_SSO=true
  *        Gradescope -> "School Credentials" -> your university's login (+ 2FA).
@@ -32,6 +34,9 @@ export const gradescopeConnector: Connector = {
   },
 
   async fetchAssignments() {
+    const g = config.gradescope;
+    if (g.email && g.password) return fetchGradescopeHttp(g.email, g.password);
+
     // Shared with Canvas/Blackboard when they're also SSO-configured — see
     // src/core/browser.ts and `npm run login`. Email/password login is a
     // Gradescope-only account, so it keeps its own isolated session instead.
@@ -39,31 +44,9 @@ export const gradescopeConnector: Connector = {
     return withSession("gradescope", async (page) => {
       await login(page);
 
-      // --- dashboard: collect courses ---------------------------------------------
+      // --- dashboard: this term's courses (see parseCourses) ----------------
       await page.goto("https://www.gradescope.com/account");
-      // TODO: confirm against saved dashboard HTML.
-      const courseLinks = await page
-        .locator("a.courseBox--wrapper, a[href^='/courses/']")
-        .evaluateAll((els) =>
-          els
-            .map((el) => {
-              const a = el as HTMLAnchorElement;
-              const name =
-                a.querySelector(".courseBox--shortname")?.textContent?.trim() ||
-                a.textContent?.trim() ||
-                "";
-              return { href: a.href, name };
-            })
-            .filter((c) => /\/courses\/\d+/.test(c.href)),
-        );
-
-      const seen = new Set<string>();
-      const courses = courseLinks.filter((c) => {
-        const id = c.href.match(/\/courses\/(\d+)/)?.[1] ?? c.href;
-        if (seen.has(id)) return false;
-        seen.add(id);
-        return true;
-      });
+      const courses = parseCourses(await page.content());
 
       // --- each course: read assignments ----------------------------------------
       const out: Assignment[] = [];
@@ -85,7 +68,16 @@ export const gradescopeConnector: Connector = {
                   (tr.querySelector("time") as HTMLTimeElement | null)?.dateTime ||
                   tr.querySelector("[aria-label*='Due']")?.getAttribute("aria-label") ||
                   q(".submissionTimeChart--dueDate, td:last-child"),
-                href: link?.href ?? null,
+                // Not-yet-submitted rows have a "Submit" button with the id
+                // instead of a link; fall back to the assignment page.
+                href:
+                  link?.href ??
+                  ((): string | null => {
+                    const id =
+                      tr.querySelector("[data-assignment-id]")?.getAttribute("data-assignment-id") ??
+                      tr.querySelector("[data-post-url]")?.getAttribute("data-post-url")?.match(/\/assignments\/(\d+)/)?.[1];
+                    return id ? `${location.origin}${location.pathname.replace(/\/$/, "")}/assignments/${id}` : null;
+                  })(),
               };
             }),
           );
@@ -100,7 +92,8 @@ export const gradescopeConnector: Connector = {
             kind: classify(r.title),
             dueAt: normaliseDate(r.due),
             allDay: false,
-            url: r.href,
+            // No link or id on the row at all: the course page is the next best place.
+            url: r.href ?? course.href,
             points: null,
             submitted: /submitted|graded|complete/i.test(r.status),
             raw: r,
@@ -146,11 +139,9 @@ async function login(page: Page): Promise<void> {
       "a:has-text('School Credentials'), a:has-text('university credentials'), a:has-text('log in with your school')",
     ).first();
     if (await ssoLink.count()) await ssoLink.click().catch(() => {});
-    console.log(
-      "\n[gradescope] Complete your school sign-in (and 2FA) in the browser window. " +
-        "Waiting up to 5 minutes...\n",
+    await waitForManualSignIn(page, "gradescope", (timeout) =>
+      page.waitForURL("**/account**", { timeout }),
     );
-    await page.waitForURL("**/account**", { timeout: 300_000 });
     if (!(await isSignedIn(page))) {
       throw new Error("SSO sign-in did not complete");
     }
